@@ -16,11 +16,12 @@ export default defineConfig(() => {
         manifest: {
           id: '/',
           name: 'Jay Ganesh Pvt. Ltd.',
-          short_name: 'JMPL',
+          short_name: 'JGMPL',
           description: 'Expense, fleet fuel, electrical & IT inventory, and Vahan Ahwal GPS manager for Jay Ganesh Manohar Private Ltd.',
           theme_color: '#1e3a8a',
-          background_color: '#f8fafc',
+          background_color: '#0f172a',
           display: 'standalone',
+          orientation: 'portrait',
           start_url: '/',
           scope: '/',
           icons: [

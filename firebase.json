@@ -7,8 +7,11 @@
     "public": "dist",
     "ignore": [
       "firebase.json",
-      "**/.*",
-      "**/node_modules/**"
+      "**/node_modules/**",
+      ".git/**",
+      ".firebaserc",
+      ".env*",
+      "**/.DS_Store"
     ],
     "rewrites": [
       {
