@@ -1,0 +1,253 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated application user profile with role-based access control.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "role": { "type": "string", "enum": ["admin", "manager", "staff"] },
+        "approved": { "type": "boolean" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "role", "approved", "workspaceId", "createdAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Operational directory of drivers and staff members (non-PII operational record).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "roleTitle": { "type": "string", "enum": ["Admin", "Manager", "Staff", "Driver"] },
+        "assignedVehicle": { "type": "string", "maxLength": 32 },
+        "active": { "type": "boolean" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "roleTitle", "active", "workspaceId", "createdByUid", "createdAt"]
+    },
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "Company fleet vehicle master record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicleNumber": { "type": "string", "minLength": 4, "maxLength": 24 },
+        "type": { "type": "string", "enum": ["Bike", "Tempo", "JCB"] },
+        "model": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "driver": { "type": "string", "maxLength": 100 },
+        "hasGps": { "type": "boolean" },
+        "lastKm": { "type": "number" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "vehicleNumber", "type", "model", "driver", "hasGps", "lastKm", "workspaceId", "createdByUid", "createdAt"]
+    },
+    "Material": {
+      "title": "Material",
+      "description": "Custom and standard material/item catalog entries for Electrical, Office, and IT.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["Electrical", "Office", "IT"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "defaultUnit": { "type": "string", "maxLength": 20 },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "category", "name", "workspaceId", "createdByUid", "createdAt"]
+    },
+    "ElectricalPurchase": {
+      "title": "ElectricalPurchase",
+      "description": "Electrical material purchase expense entry with mandatory bill photo.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "staffName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "materialName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string", "enum": ["Mtr", "Pcs", "Box", "Kg", "Roll"] },
+        "ratePerUnit": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "billNumber": { "type": "string", "maxLength": 60 },
+        "paymentMode": { "type": "string", "enum": ["Cash", "UPI", "Bank", "Udhar"] },
+        "remark": { "type": "string", "maxLength": 400 },
+        "billPhoto": { "type": "string", "minLength": 10, "maxLength": 250000 },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected"] },
+        "approvedBy": { "type": "string", "maxLength": 120 },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "date", "staffName", "supplierName", "materialName",
+        "quantity", "unit", "ratePerUnit", "totalAmount", "paymentMode",
+        "billPhoto", "status", "workspaceId", "createdByUid", "createdAt"
+      ]
+    },
+    "FuelExpense": {
+      "title": "FuelExpense",
+      "description": "Petrol/Diesel vehicle fuel expense entry with odometer & vehicle plate photos.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateTime": { "type": "string", "minLength": 10, "maxLength": 32 },
+        "date": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "vehicleNumber": { "type": "string", "minLength": 4, "maxLength": 24 },
+        "vehicleType": { "type": "string", "enum": ["Bike", "Tempo", "JCB"] },
+        "fuelType": { "type": "string", "enum": ["Petrol", "Diesel", "EV"] },
+        "driverName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "previousKm": { "type": "number" },
+        "currentKm": { "type": "number" },
+        "litres": { "type": "number" },
+        "ratePerLitre": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "mileage": { "type": "number" },
+        "pumpName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "location": { "type": "string", "maxLength": 140 },
+        "paymentMode": { "type": "string", "enum": ["Cash", "UPI", "Fleet Card", "Udhar"] },
+        "odometerPhoto": { "type": "string", "minLength": 10, "maxLength": 250000 },
+        "vehiclePhoto": { "type": "string", "minLength": 10, "maxLength": 250000 },
+        "receiptPhoto": { "type": "string", "maxLength": 250000 },
+        "remark": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected"] },
+        "approvedBy": { "type": "string", "maxLength": 120 },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "dateTime", "date", "vehicleNumber", "vehicleType", "fuelType",
+        "driverName", "previousKm", "currentKm", "litres", "ratePerLitre",
+        "totalAmount", "mileage", "pumpName", "paymentMode", "odometerPhoto",
+        "vehiclePhoto", "status", "workspaceId", "createdByUid", "createdAt"
+      ]
+    },
+    "OfficeItStock": {
+      "title": "OfficeItStock",
+      "description": "Office supplies and IT hardware purchase entry with optional warranty and assignment.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "category": { "type": "string", "enum": ["Office", "IT"] },
+        "itemName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "quantity": { "type": "number" },
+        "rate": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "shopName": { "type": "string", "maxLength": 120 },
+        "billNo": { "type": "string", "maxLength": 60 },
+        "paymentMode": { "type": "string", "enum": ["Cash", "UPI", "Bank", "Udhar"] },
+        "billPhoto": { "type": "string", "minLength": 10, "maxLength": 250000 },
+        "warrantyTillDate": { "type": "string", "maxLength": 20 },
+        "assignedTo": { "type": "string", "maxLength": 100 },
+        "remark": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected"] },
+        "approvedBy": { "type": "string", "maxLength": 120 },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "date", "category", "itemName", "quantity", "rate",
+        "totalAmount", "paymentMode", "billPhoto", "status", "workspaceId",
+        "createdByUid", "createdAt"
+      ]
+    },
+    "VehicleDailyStatus": {
+      "title": "VehicleDailyStatus",
+      "description": "Daily vehicle GPS & operational status report row (Vahan Ahwal).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicleNumber": { "type": "string", "minLength": 4, "maxLength": 24 },
+        "type": { "type": "string", "enum": ["Bike", "Tempo", "JCB"] },
+        "model": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "driver": { "type": "string", "maxLength": 100 },
+        "date": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "hasGps": { "type": "boolean" },
+        "km": { "type": "number" },
+        "lastUpdate": { "type": "string", "maxLength": 40 },
+        "city": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["Chalu", "Thamblele", "Mahiti Nahi"] },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "vehicleNumber", "type", "model", "driver", "date",
+        "hasGps", "km", "lastUpdate", "city", "address", "status",
+        "workspaceId", "createdByUid", "createdAt"
+      ]
+    },
+    "RolePermissions": {
+      "title": "RolePermissions",
+      "description": "Workspace-wide configurable role permission toggles for Manager and Staff roles (Admin always has full access).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "manager": { "type": "object" },
+        "staff": { "type": "object" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "workspaceId", "manager", "staff", "updatedByUid", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profiles and RBAC role assignments."
+    },
+    "/staff_members/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Company staff and driver roster."
+    },
+    "/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/Vehicle" },
+      "description": "Company 33+ vehicle fleet master records."
+    },
+    "/materials/{materialId}": {
+      "schema": { "$ref": "#/entities/Material" },
+      "description": "Custom and default material/item catalog."
+    },
+    "/electrical_purchase/{purchaseId}": {
+      "schema": { "$ref": "#/entities/ElectricalPurchase" },
+      "description": "Electrical material purchases with mandatory bill photos."
+    },
+    "/fuel_expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/FuelExpense" },
+      "description": "Petrol and diesel expense entries with odometer and vehicle plate photos."
+    },
+    "/office_it_stock/{stockId}": {
+      "schema": { "$ref": "#/entities/OfficeItStock" },
+      "description": "Office and IT asset purchase records."
+    },
+    "/vehicle_daily_status/{statusId}": {
+      "schema": { "$ref": "#/entities/VehicleDailyStatus" },
+      "description": "Daily Vahan Ahwal GPS and operational status records."
+    },
+    "/role_permissions/{configId}": {
+      "schema": { "$ref": "#/entities/RolePermissions" },
+      "description": "Admin-configurable Manager and Staff feature permissions."
+    }
+  }
+}

@@ -1,0 +1,518 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection health check document (single doc get only)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // ====================
+    // Helper Primitives
+    // ====================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.phone_number != null
+      );
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email == 'sagarjmpl13@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.approved == true
+      );
+    }
+
+    function isApprovedWorkspaceUser() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.approved == true &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'manager', 'staff']
+      );
+    }
+
+    function isManagerUser() {
+      return isApprovedWorkspaceUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'manager';
+    }
+
+    function defaultPerm(roleName, permKey) {
+      return roleName == 'admin' ||
+        (roleName == 'manager' && permKey in [
+          'canViewAllEntries', 'canApproveReject', 'canDeleteEntries',
+          'canAccessReports', 'canManageCatalog', 'canUpdateVahanAhwal'
+        ]) ||
+        (roleName == 'staff' && permKey == 'canUpdateVahanAhwal');
+    }
+
+    function isRolePermEnabled(roleName, permKey) {
+      return exists(/databases/$(database)/documents/role_permissions/jmpl)
+        ? get(/databases/$(database)/documents/role_permissions/jmpl).data[roleName][permKey] == true
+        : defaultPerm(roleName, permKey);
+    }
+
+    function hasPerm(permKey) {
+      return isAdmin() || (
+        isApprovedWorkspaceUser() && (
+          isManagerUser()
+            ? isRolePermEnabled('manager', permKey)
+            : isRolePermEnabled('staff', permKey)
+        )
+      );
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isReqString(data, field, minLen, maxLen) {
+      return field in data && data[field] is string && data[field].size() >= minLen && data[field].size() <= maxLen;
+    }
+
+    // ====================
+    // Validation Blueprints
+    // ====================
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'name', 'role', 'approved', 'workspaceId', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'role', 'approved', 'workspaceId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isReqString(data, 'name', 1, 120) &&
+        isOptString(data, 'email', 160) &&
+        isOptString(data, 'phone', 24) &&
+        data.role in ['admin', 'manager', 'staff'] &&
+        data.approved is bool &&
+        data.workspaceId == 'jmpl' &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidStaffMember(data) {
+      return data.keys().hasAll(['id', 'name', 'roleTitle', 'active', 'workspaceId', 'createdByUid', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'name', 'roleTitle', 'assignedVehicle', 'active', 'workspaceId', 'createdByUid', 'createdAt']) &&
+        isValidId(data.id) &&
+        isReqString(data, 'name', 1, 100) &&
+        data.roleTitle in ['Admin', 'Manager', 'Staff', 'Driver'] &&
+        isOptString(data, 'assignedVehicle', 32) &&
+        data.active is bool &&
+        data.workspaceId == 'jmpl' &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidVehicle(data) {
+      return data.keys().hasAll(['id', 'vehicleNumber', 'type', 'model', 'driver', 'hasGps', 'lastKm', 'workspaceId', 'createdByUid', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'vehicleNumber', 'type', 'model', 'driver', 'hasGps', 'lastKm', 'workspaceId', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isReqString(data, 'vehicleNumber', 4, 24) &&
+        data.type in ['Bike', 'Tempo', 'JCB'] &&
+        isReqString(data, 'model', 1, 80) &&
+        isReqString(data, 'driver', 0, 100) &&
+        data.hasGps is bool &&
+        data.lastKm is number && data.lastKm >= 0 &&
+        data.workspaceId == 'jmpl' &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMaterial(data) {
+      return data.keys().hasAll(['id', 'category', 'name', 'workspaceId', 'createdByUid', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'category', 'name', 'defaultUnit', 'workspaceId', 'createdByUid', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.category in ['Electrical', 'Office', 'IT'] &&
+        isReqString(data, 'name', 1, 100) &&
+        isOptString(data, 'defaultUnit', 20) &&
+        data.workspaceId == 'jmpl' &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidElectricalPurchase(data) {
+      return data.keys().hasAll([
+          'id', 'date', 'staffName', 'supplierName', 'materialName',
+          'quantity', 'unit', 'ratePerUnit', 'totalAmount', 'paymentMode',
+          'billPhoto', 'status', 'workspaceId', 'createdByUid', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'date', 'staffName', 'supplierName', 'materialName',
+          'quantity', 'unit', 'ratePerUnit', 'totalAmount', 'billNumber',
+          'paymentMode', 'remark', 'billPhoto', 'status', 'approvedBy',
+          'workspaceId', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isReqString(data, 'date', 8, 20) &&
+        isReqString(data, 'staffName', 1, 100) &&
+        isReqString(data, 'supplierName', 1, 120) &&
+        isReqString(data, 'materialName', 1, 100) &&
+        data.quantity is number && data.quantity > 0 &&
+        data.unit in ['Mtr', 'Pcs', 'Box', 'Kg', 'Roll'] &&
+        data.ratePerUnit is number && data.ratePerUnit >= 0 &&
+        data.totalAmount is number && data.totalAmount >= 0 &&
+        isOptString(data, 'billNumber', 60) &&
+        data.paymentMode in ['Cash', 'UPI', 'Bank', 'Udhar'] &&
+        isOptString(data, 'remark', 400) &&
+        isReqString(data, 'billPhoto', 10, 250000) &&
+        data.status in ['Pending', 'Approved', 'Rejected'] &&
+        isOptString(data, 'approvedBy', 120) &&
+        data.workspaceId == 'jmpl' &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidFuelExpense(data) {
+      return data.keys().hasAll([
+          'id', 'dateTime', 'date', 'vehicleNumber', 'vehicleType', 'fuelType',
+          'driverName', 'previousKm', 'currentKm', 'litres', 'ratePerLitre',
+          'totalAmount', 'mileage', 'pumpName', 'paymentMode', 'odometerPhoto',
+          'vehiclePhoto', 'status', 'workspaceId', 'createdByUid', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'dateTime', 'date', 'vehicleNumber', 'vehicleType', 'fuelType',
+          'driverName', 'previousKm', 'currentKm', 'litres', 'ratePerLitre',
+          'totalAmount', 'mileage', 'pumpName', 'location', 'paymentMode',
+          'odometerPhoto', 'vehiclePhoto', 'receiptPhoto', 'remark', 'status',
+          'approvedBy', 'workspaceId', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isReqString(data, 'dateTime', 10, 32) &&
+        isReqString(data, 'date', 8, 20) &&
+        isReqString(data, 'vehicleNumber', 4, 24) &&
+        data.vehicleType in ['Bike', 'Tempo', 'JCB'] &&
+        data.fuelType in ['Petrol', 'Diesel', 'EV'] &&
+        isReqString(data, 'driverName', 1, 100) &&
+        data.previousKm is number && data.previousKm >= 0 &&
+        data.currentKm is number && data.currentKm >= data.previousKm &&
+        data.litres is number && data.litres > 0 &&
+        data.ratePerLitre is number && data.ratePerLitre >= 0 &&
+        data.totalAmount is number && data.totalAmount >= 0 &&
+        data.mileage is number && data.mileage >= 0 &&
+        isReqString(data, 'pumpName', 1, 120) &&
+        isOptString(data, 'location', 140) &&
+        data.paymentMode in ['Cash', 'UPI', 'Fleet Card', 'Udhar'] &&
+        isReqString(data, 'odometerPhoto', 10, 250000) &&
+        isReqString(data, 'vehiclePhoto', 10, 250000) &&
+        isOptString(data, 'receiptPhoto', 250000) &&
+        isOptString(data, 'remark', 400) &&
+        data.status in ['Pending', 'Approved', 'Rejected'] &&
+        isOptString(data, 'approvedBy', 120) &&
+        data.workspaceId == 'jmpl' &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidOfficeItStock(data) {
+      return data.keys().hasAll([
+          'id', 'date', 'category', 'itemName', 'quantity', 'rate',
+          'totalAmount', 'paymentMode', 'billPhoto', 'status', 'workspaceId',
+          'createdByUid', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'date', 'category', 'itemName', 'quantity', 'rate',
+          'totalAmount', 'shopName', 'billNo', 'paymentMode', 'billPhoto',
+          'warrantyTillDate', 'assignedTo', 'remark', 'status', 'approvedBy',
+          'workspaceId', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isReqString(data, 'date', 8, 20) &&
+        data.category in ['Office', 'IT'] &&
+        isReqString(data, 'itemName', 1, 100) &&
+        data.quantity is number && data.quantity > 0 &&
+        data.rate is number && data.rate >= 0 &&
+        data.totalAmount is number && data.totalAmount >= 0 &&
+        isOptString(data, 'shopName', 120) &&
+        isOptString(data, 'billNo', 60) &&
+        data.paymentMode in ['Cash', 'UPI', 'Bank', 'Udhar'] &&
+        isReqString(data, 'billPhoto', 10, 250000) &&
+        isOptString(data, 'warrantyTillDate', 20) &&
+        isOptString(data, 'assignedTo', 100) &&
+        isOptString(data, 'remark', 400) &&
+        data.status in ['Pending', 'Approved', 'Rejected'] &&
+        isOptString(data, 'approvedBy', 120) &&
+        data.workspaceId == 'jmpl' &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidVehicleDailyStatus(data) {
+      return data.keys().hasAll([
+          'id', 'vehicleNumber', 'type', 'model', 'driver', 'date',
+          'hasGps', 'km', 'lastUpdate', 'city', 'address', 'status',
+          'workspaceId', 'createdByUid', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'vehicleNumber', 'type', 'model', 'driver', 'date',
+          'hasGps', 'km', 'lastUpdate', 'city', 'address', 'status',
+          'workspaceId', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isReqString(data, 'vehicleNumber', 4, 24) &&
+        data.type in ['Bike', 'Tempo', 'JCB'] &&
+        isReqString(data, 'model', 1, 80) &&
+        isReqString(data, 'driver', 0, 100) &&
+        isReqString(data, 'date', 8, 20) &&
+        data.hasGps is bool &&
+        data.km is number && data.km >= 0 &&
+        isReqString(data, 'lastUpdate', 0, 40) &&
+        isReqString(data, 'city', 0, 80) &&
+        isReqString(data, 'address', 0, 240) &&
+        data.status in ['Chalu', 'Thamblele', 'Mahiti Nahi'] &&
+        data.workspaceId == 'jmpl' &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRolePermBlock(block) {
+      return block is map &&
+        block.keys().hasAll([
+          'canViewAllEntries', 'canApproveReject', 'canDeleteEntries',
+          'canAccessReports', 'canManageCatalog', 'canUpdateVahanAhwal'
+        ]) &&
+        block.keys().hasOnly([
+          'canViewAllEntries', 'canApproveReject', 'canDeleteEntries',
+          'canAccessReports', 'canManageCatalog', 'canUpdateVahanAhwal'
+        ]) &&
+        block.canViewAllEntries is bool &&
+        block.canApproveReject is bool &&
+        block.canDeleteEntries is bool &&
+        block.canAccessReports is bool &&
+        block.canManageCatalog is bool &&
+        block.canUpdateVahanAhwal is bool;
+    }
+
+    function isValidRolePermissions(data) {
+      return data.keys().hasAll(['id', 'workspaceId', 'manager', 'staff', 'updatedByUid', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'workspaceId', 'manager', 'staff', 'updatedByUid', 'updatedAt']) &&
+        data.id == 'jmpl' &&
+        data.workspaceId == 'jmpl' &&
+        isValidRolePermBlock(data.manager) &&
+        isValidRolePermBlock(data.staff) &&
+        isValidId(data.updatedByUid) &&
+        data.updatedAt is timestamp;
+    }
+
+    // ====================
+    // Collection Rules
+    // ====================
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser() && (request.auth.uid == userId || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(userId) && isVerifiedUser() &&
+        isValidUser(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        userId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (
+          (incoming().role == 'admin' && incoming().approved == true && isBootstrappedAdmin()) ||
+          (incoming().role == 'staff' && incoming().approved == false)
+        );
+      allow update: if isValidId(userId) && isVerifiedUser() &&
+        isValidUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'approved', 'name', 'phone', 'updatedAt'])) ||
+          (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'updatedAt']) && incoming().role == existing().role && incoming().approved == existing().approved)
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /staff_members/{staffId} {
+      allow get: if isValidId(staffId) && isApprovedWorkspaceUser();
+      allow list: if isVerifiedUser() && resource.data.workspaceId == 'jmpl';
+      allow create: if isValidId(staffId) && isApprovedWorkspaceUser() &&
+        isValidStaffMember(incoming()) &&
+        incoming().id == staffId &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        hasPerm('canManageCatalog');
+      allow update: if isValidId(staffId) && isApprovedWorkspaceUser() &&
+        isValidStaffMember(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        hasPerm('canManageCatalog') &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'roleTitle', 'assignedVehicle', 'active']);
+      allow delete: if isValidId(staffId) && isAdmin();
+    }
+
+    match /vehicles/{vehicleId} {
+      allow get: if isValidId(vehicleId) && isApprovedWorkspaceUser();
+      allow list: if isVerifiedUser() && resource.data.workspaceId == 'jmpl';
+      allow create: if isValidId(vehicleId) && isApprovedWorkspaceUser() &&
+        isValidVehicle(incoming()) &&
+        incoming().id == vehicleId &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(vehicleId) && isApprovedWorkspaceUser() &&
+        isValidVehicle(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (hasPerm('canManageCatalog') && incoming().diff(existing()).affectedKeys().hasOnly(['vehicleNumber', 'type', 'model', 'driver', 'hasGps', 'lastKm', 'updatedAt'])) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['lastKm', 'updatedAt']) && incoming().lastKm >= existing().lastKm)
+        );
+      allow delete: if isValidId(vehicleId) && isAdmin();
+    }
+
+    match /materials/{materialId} {
+      allow get: if isValidId(materialId) && isApprovedWorkspaceUser();
+      allow list: if isVerifiedUser() && resource.data.workspaceId == 'jmpl';
+      allow create: if isValidId(materialId) && isApprovedWorkspaceUser() &&
+        isValidMaterial(incoming()) &&
+        incoming().id == materialId &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(materialId) && hasPerm('canManageCatalog') &&
+        isValidMaterial(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'defaultUnit']);
+      allow delete: if isValidId(materialId) && isAdmin();
+    }
+
+    match /electrical_purchase/{purchaseId} {
+      allow get: if isValidId(purchaseId) && isApprovedWorkspaceUser() &&
+        (existing().createdByUid == request.auth.uid || hasPerm('canViewAllEntries') || hasPerm('canApproveReject') || hasPerm('canAccessReports'));
+      allow list: if isVerifiedUser() &&
+        (resource.data.createdByUid == request.auth.uid || resource.data.workspaceId == 'jmpl');
+      allow create: if isValidId(purchaseId) && isApprovedWorkspaceUser() &&
+        isValidElectricalPurchase(incoming()) &&
+        incoming().id == purchaseId &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (incoming().status == 'Pending' || hasPerm('canApproveReject'));
+      allow update: if isValidId(purchaseId) && isApprovedWorkspaceUser() &&
+        isValidElectricalPurchase(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (hasPerm('canApproveReject') && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedBy', 'remark', 'updatedAt'])) ||
+          (existing().createdByUid == request.auth.uid && existing().status == 'Pending' && incoming().status == 'Pending' && incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'ratePerUnit', 'totalAmount', 'billNumber', 'remark', 'updatedAt']))
+        );
+      allow delete: if isValidId(purchaseId) && hasPerm('canDeleteEntries');
+    }
+
+    match /fuel_expenses/{expenseId} {
+      allow get: if isValidId(expenseId) && isApprovedWorkspaceUser() &&
+        (existing().createdByUid == request.auth.uid || hasPerm('canViewAllEntries') || hasPerm('canApproveReject') || hasPerm('canAccessReports'));
+      allow list: if isVerifiedUser() &&
+        (resource.data.createdByUid == request.auth.uid || resource.data.workspaceId == 'jmpl');
+      allow create: if isValidId(expenseId) && isApprovedWorkspaceUser() &&
+        isValidFuelExpense(incoming()) &&
+        incoming().id == expenseId &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (incoming().status == 'Pending' || hasPerm('canApproveReject'));
+      allow update: if isValidId(expenseId) && isApprovedWorkspaceUser() &&
+        isValidFuelExpense(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (hasPerm('canApproveReject') && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedBy', 'remark', 'updatedAt'])) ||
+          (existing().createdByUid == request.auth.uid && existing().status == 'Pending' && incoming().status == 'Pending' && incoming().diff(existing()).affectedKeys().hasOnly(['pumpName', 'location', 'remark', 'updatedAt']))
+        );
+      allow delete: if isValidId(expenseId) && hasPerm('canDeleteEntries');
+    }
+
+    match /office_it_stock/{stockId} {
+      allow get: if isValidId(stockId) && isApprovedWorkspaceUser() &&
+        (existing().createdByUid == request.auth.uid || hasPerm('canViewAllEntries') || hasPerm('canApproveReject') || hasPerm('canAccessReports'));
+      allow list: if isVerifiedUser() &&
+        (resource.data.createdByUid == request.auth.uid || resource.data.workspaceId == 'jmpl');
+      allow create: if isValidId(stockId) && isApprovedWorkspaceUser() &&
+        isValidOfficeItStock(incoming()) &&
+        incoming().id == stockId &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (incoming().status == 'Pending' || hasPerm('canApproveReject'));
+      allow update: if isValidId(stockId) && isApprovedWorkspaceUser() &&
+        isValidOfficeItStock(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (hasPerm('canApproveReject') && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedBy', 'assignedTo', 'remark', 'updatedAt'])) ||
+          (existing().createdByUid == request.auth.uid && existing().status == 'Pending' && incoming().status == 'Pending' && incoming().diff(existing()).affectedKeys().hasOnly(['assignedTo', 'remark', 'updatedAt']))
+        );
+      allow delete: if isValidId(stockId) && hasPerm('canDeleteEntries');
+    }
+
+    match /vehicle_daily_status/{statusId} {
+      allow get: if isValidId(statusId) && isApprovedWorkspaceUser();
+      allow list: if isVerifiedUser() && resource.data.workspaceId == 'jmpl';
+      allow create: if isValidId(statusId) && isApprovedWorkspaceUser() &&
+        hasPerm('canUpdateVahanAhwal') &&
+        isValidVehicleDailyStatus(incoming()) &&
+        incoming().id == statusId &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(statusId) && isApprovedWorkspaceUser() &&
+        hasPerm('canUpdateVahanAhwal') &&
+        isValidVehicleDailyStatus(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'driver', 'hasGps', 'km', 'lastUpdate', 'city', 'address', 'status', 'updatedAt'
+        ]);
+      allow delete: if isValidId(statusId) && isAdmin();
+    }
+
+    match /role_permissions/{configId} {
+      allow get: if isValidId(configId) && isApprovedWorkspaceUser();
+      allow list: if isVerifiedUser() && resource.data.workspaceId == 'jmpl';
+      allow create: if isValidId(configId) && configId == 'jmpl' && isAdmin() &&
+        isValidRolePermissions(incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(configId) && configId == 'jmpl' && isAdmin() &&
+        isValidRolePermissions(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().workspaceId == existing().workspaceId &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['manager', 'staff', 'updatedByUid', 'updatedAt']);
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "jmpl-cloud-functions",
+  "version": "1.0.0",
+  "description": "Firebase Cloud Functions for Jay Ganesh Manohar Private Ltd Admin Approval Email Alerts",
+  "main": "lib/index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "build": "tsc",
+    "build:watch": "tsc --watch",
+    "lint": "tsc --noEmit",
+    "logs": "firebase functions:log"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.2.0",
+    "firebase-functions": "^6.3.2",
+    "nodemailer": "^6.10.0"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^6.4.17",
+    "typescript": "^5.7.2"
+  },
+  "private": true
+}

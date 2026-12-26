@@ -1,0 +1,6 @@
+{
+  "name": "Jay Ganesh Pvt. Ltd.",
+  "description": "Mobile-first expense, fleet fuel, electrical & IT inventory, and daily vehicle GPS status manager for Jay Ganesh Manohar Private Ltd.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
